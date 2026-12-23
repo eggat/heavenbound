@@ -1,6 +1,6 @@
 # Heavenbound
 
-[開啟 Heavenbound 正式網站](https://eggat.github.io/god/)
+[開啟 Heavenbound 正式網站](https://eggat.github.io/heavenbound/)
 
 Heavenbound 提供繁體中文的作品車號查詢與車友推薦。輸入車號即可檢視作品標題及縮圖，再開啟 nhentai、Wnacg、JM 或 Pixiv。支援手動選站與 N、W、JM、P 前綴。自動判斷時，六位以內走 N 站，七位走 JM，八位以上走 Pixiv。W 站請加 W 前綴或手動選擇。相同號碼可在不同平台各有一筆推薦。
 
@@ -26,4 +26,4 @@ Heavenbound 提供繁體中文的作品車號查詢與車友推薦。輸入車�
 
 作品標題與 N 站及 W 站的封面由 Supabase Edge Function 解析。從 `supabase/functions/ride-covers/index.ts` 部署 `ride-covers`，並關閉該函式的 Verify JWT with legacy secret，讓公開推薦區的訪客也能看到封面。來源無法提供標題時，推薦者可以補填。JM 查詢會在來源無法提供標題時使用推薦區已公開的對應標題。庫內不儲存使用者上傳的圖片。若使用其他 GitHub Pages 網域，請同步更新函式中的 `allowedOrigins`。
 
-站內註冊由 ride-register 提供，部署時須停用該函式的舊版 JWT 驗證。保留 Supabase 電子郵件確認，只有註冊函式會建立已確認的站內帳號。管理員以 `ride_private.admin_account` 名單中的使用者 UUID 判定。已有管理員可在帳號選單選擇登入方式並輸入使用者名稱，授予同樣的管理權限。資料庫會記錄授權人與授權時間。帳號選單的管理員名單可撤銷其他人的權限，自己的權限由其他管理員管理。
+站內註冊由 ride-register 提供，部署時須停用該函式的舊版 JWT 驗證。保留 Supabase 電子郵件確認，只有註冊函式會建立已確認的站內帳號。管理員以 `ride_private.admin_account` 名單中的使用者 UUID 判定。只有最高權限管理員可在帳號選單新增或撤銷其他管理員的權限，無法撤銷自己的權限或最高權限管理員的權限。一般管理員可以直接下架推薦作品。資料庫會記錄作品下架及權限變更的操作者與時間，操作紀錄限最高權限管理員查看。
