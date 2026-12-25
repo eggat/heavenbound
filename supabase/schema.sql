@@ -618,36 +618,53 @@ create table if not exists ride_private.login_log (
   username text,
   provider text not null,
   historical boolean not null default false,
+  ip_address inet,
+  user_agent text,
   check (session_id is not null or historical)
 );
+alter table ride_private.login_log add column if not exists ip_address inet;
+alter table ride_private.login_log add column if not exists user_agent text;
 create unique index if not exists ride_login_previous_account
   on ride_private.login_log (user_id) where session_id is null;
 create index if not exists ride_login_chronology
   on ride_private.login_log (occurred_at desc, id desc);
+create index if not exists ride_login_user_latest
+  on ride_private.login_log (user_id, occurred_at desc, id desc);
 alter table ride_private.login_log enable row level security;
 revoke all on ride_private.login_log from public, anon, authenticated;
 
 create or replace function ride_private.record_login()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
-  insert into ride_private.login_log (session_id, user_id, occurred_at, username, provider)
-  select new.id, new.user_id, coalesce(new.created_at, clock_timestamp()), identity.username, identity.provider
+  insert into ride_private.login_log (session_id, user_id, occurred_at, username, provider, ip_address, user_agent)
+  select new.id, new.user_id, coalesce(new.created_at, clock_timestamp()), identity.username, identity.provider,
+    new.ip, left(new.user_agent, 512)
   from ride_private.account_label(new.user_id) identity
-  on conflict (session_id) do nothing;
+  on conflict (session_id) do update set
+    ip_address = coalesce(ride_private.login_log.ip_address, excluded.ip_address),
+    user_agent = coalesce(ride_private.login_log.user_agent, excluded.user_agent)
+  where ride_private.login_log.ip_address is null or ride_private.login_log.user_agent is null;
   return new;
 end
 $$;
 revoke all on function ride_private.record_login() from public, anon, authenticated;
 
 create or replace trigger ride_record_login
-  after insert on auth.sessions
+  after insert or update of ip, user_agent on auth.sessions
   for each row execute function ride_private.record_login();
 
-insert into ride_private.login_log (session_id, user_id, occurred_at, username, provider, historical)
-select s.id, s.user_id, coalesce(s.created_at, clock_timestamp()), identity.username, identity.provider, true
+insert into ride_private.login_log (session_id, user_id, occurred_at, username, provider, historical, ip_address, user_agent)
+select s.id, s.user_id, coalesce(s.created_at, clock_timestamp()), identity.username, identity.provider, true,
+  s.ip, left(s.user_agent, 512)
 from auth.sessions s
 cross join lateral ride_private.account_label(s.user_id) identity
 on conflict (session_id) do nothing;
+
+update ride_private.login_log l set
+  ip_address = coalesce(l.ip_address, s.ip),
+  user_agent = coalesce(l.user_agent, left(s.user_agent, 512))
+from auth.sessions s
+where l.session_id = s.id and (l.ip_address is null or l.user_agent is null);
 
 insert into ride_private.login_log (user_id, occurred_at, username, provider, historical)
 select u.id, u.last_sign_in_at, identity.username, identity.provider, true
@@ -683,6 +700,44 @@ $$;
 revoke all on function public.ride_login_history(timestamptz, bigint, integer) from public, anon, authenticated;
 grant execute on function public.ride_login_history(timestamptz, bigint, integer) to authenticated;
 -- End owner-only login history
+
+-- Owner-only registered member list
+create or replace function public.ride_members(
+  p_before_time timestamptz default null, p_before_id uuid default null, p_limit integer default 26
+)
+returns table (
+  member_id uuid, registered_at timestamptz, username text, provider text,
+  last_login_at timestamptz, ip_address text, user_agent text
+)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not exists (
+    select 1 from ride_private.admin_account a
+    where a.user_id = ride_private.current_member() and a.is_owner
+  ) then
+    raise exception 'Owner permission required' using errcode = '42501';
+  end if;
+  if (p_before_time is null) <> (p_before_id is null) then
+    raise exception 'Both cursor fields are required' using errcode = '22023';
+  end if;
+  return query
+    select u.id, u.created_at, identity.username, identity.provider,
+      coalesce(latest.occurred_at, u.last_sign_in_at), host(latest.ip_address), latest.user_agent
+    from auth.users u
+    cross join lateral ride_private.account_label(u.id) identity
+    left join lateral (
+      select l.occurred_at, l.ip_address, l.user_agent from ride_private.login_log l
+      where l.user_id = u.id order by l.occurred_at desc, l.id desc limit 1
+    ) latest on true
+    where not coalesce(u.is_anonymous, false)
+      and (p_before_time is null or (u.created_at, u.id) < (p_before_time, p_before_id))
+    order by u.created_at desc, u.id desc
+    limit least(greatest(coalesce(p_limit, 26), 1), 51);
+end
+$$;
+revoke all on function public.ride_members(timestamptz, uuid, integer) from public, anon, authenticated;
+grant execute on function public.ride_members(timestamptz, uuid, integer) to authenticated;
+-- End owner-only registered member list
 
 notify pgrst, 'reload schema';
 commit;

@@ -17,10 +17,13 @@ async function setup(t, legacyAdmin) {
     grant usage on schema auth to authenticated;
     create table auth.users (
       id uuid primary key, email_confirmed_at timestamptz, is_anonymous boolean, banned_until timestamptz, email text,
-      last_sign_in_at timestamptz
+      last_sign_in_at timestamptz, created_at timestamptz default now()
     );
     create table auth.identities (user_id uuid, provider text, provider_id text, created_at timestamptz, identity_data jsonb);
-    create table auth.sessions (id uuid primary key, user_id uuid, not_after timestamptz, created_at timestamptz default now());
+    create table auth.sessions (
+      id uuid primary key, user_id uuid, not_after timestamptz, created_at timestamptz default now(),
+      ip inet, user_agent text
+    );
     create function auth.jwt() returns jsonb language sql stable as
       'select coalesce(nullif(current_setting(''request.jwt.claims'', true), '''')::jsonb, ''{}'')';
     create function auth.uid() returns uuid language sql stable as 'select (auth.jwt()->>''sub'')::uuid';
@@ -338,6 +341,53 @@ test('only a live owner can read durable server-recorded login history with stab
   await database.query('delete from auth.sessions where id = $1', [owner.session_id]);
   await asRole(database, 'authenticated', owner);
   await assert.rejects(history(), /Owner permission required/);
+});
+
+test('only the owner can list every registered member once with retained latest IP and device', async t => {
+  const database = await setup(t);
+  const owner = await account(database, { owner: true, email: 'owner@accounts.night-ride.invalid' });
+  const moderator = await account(database, { admin: true });
+  const member = await account(database, { email: 'sample@accounts.night-ride.invalid' });
+  const neverLoggedIn = randomUUID();
+  await database.query('insert into auth.users (id, email) values ($1, $2)', [neverLoggedIn, 'new_member@accounts.night-ride.invalid']);
+  await database.query("insert into auth.users (id, is_anonymous) values ($1, true)", [randomUUID()]);
+  const agent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0 Safari/537.36';
+  await database.query('update auth.sessions set ip = $1, user_agent = $2 where id = $3',
+    ['203.0.113.8', agent, member.session_id]);
+  const latestSession = randomUUID();
+  await database.query('insert into auth.sessions (id, user_id, created_at, ip, user_agent) values ($1, $2, $3, $4, $5)',
+    [latestSession, member.sub, '2030-02-01T00:00:00Z', '2001:db8::8', 'iPhone Safari/604.1']);
+  await database.query('delete from auth.sessions where id = $1', [latestSession]);
+  const members = async (before = null, limit = 26) => (await database.query(
+    'select * from public.ride_members($1, $2, $3)',
+    [before?.registered_at ?? null, before?.member_id ?? null, limit]
+  )).rows;
+  await asRole(database, 'anon');
+  await assert.rejects(members(), /permission denied/);
+  for (const viewer of [member, moderator]) {
+    await asRole(database, 'authenticated', viewer);
+    await assert.rejects(members(), /Owner permission required/);
+  }
+  await asRole(database, 'authenticated', owner);
+  const rows = await members();
+  assert.equal(rows.length, 4);
+  assert.equal(new Set(rows.map(row => row.member_id)).size, 4);
+  const sample = rows.find(row => row.member_id === member.sub);
+  assert.equal(sample.ip_address, '2001:db8::8');
+  assert.equal(sample.user_agent, 'iPhone Safari/604.1');
+  const unused = rows.find(row => row.member_id === neverLoggedIn);
+  assert.equal(unused.last_login_at, null);
+  assert.equal(unused.ip_address, null);
+  assert.equal(unused.user_agent, null);
+  const page = await members(null, 2);
+  const next = await members(page.at(-1), 2);
+  assert.deepEqual([...page, ...next].map(row => row.member_id), rows.map(row => row.member_id));
+  await assert.rejects(database.query('select public.ride_members(now(), null, 26)'), /Both cursor fields/);
+  assert.ok(rows.every(row => !Object.hasOwn(row, 'email') && !Object.hasOwn(row, 'session_id')));
+  await database.exec('reset role');
+  await database.query('delete from auth.sessions where id = $1', [owner.session_id]);
+  await asRole(database, 'authenticated', owner);
+  await assert.rejects(members(), /Owner permission required/);
 });
 
 test('administrator view syncs between sessions and a legacy preference cannot undo an explicit return', async t => {

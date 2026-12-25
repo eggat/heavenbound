@@ -27,10 +27,10 @@
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" sizes="180x180">
   <link rel="manifest" href="./site.webmanifest">
   <link rel="stylesheet" href="./assets/styles.css?v=20261223-2">
-  <link rel="stylesheet" href="./assets/account.css?v=20261223-1">
+  <link rel="stylesheet" href="./assets/account.css?v=20261223-2">
   <script src="./assets/theme.js?v=20261218-2"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
-  <script type="module" src="./assets/app.mjs?v=20261223-1"></script>
+  <script type="module" src="./assets/app.mjs?v=20261223-2"></script>
 </head>
 <body>
   <header class="site-header" itemprop="isPartOf" itemscope itemtype="https://schema.org/WebSite" itemid="https://eggat.github.io/heavenbound/#website">
@@ -153,7 +153,7 @@
       <section class="account-roster" aria-labelledby="roster-heading" hidden>
         <h3 id="roster-heading" tabindex="-1">管理員名單</h3>
         <button type="button" class="secondary account-audit" hidden>查看操作紀錄</button>
-        <button type="button" class="secondary account-login-history" hidden>查看登入日誌</button>
+        <button type="button" class="secondary account-member-list" hidden>查看註冊成員</button>
         <ul></ul>
         <p role="status" class="form-status"></p>
       </section>
@@ -181,15 +181,20 @@
     <p role="status" class="form-status"></p>
     <button type="button" class="secondary more admin-history-more" hidden>載入更多紀錄</button>
   </dialog>
-  <dialog id="login-history-dialog" aria-labelledby="login-history-heading" aria-describedby="login-history-note">
+  <dialog id="member-list-dialog" aria-labelledby="member-list-heading" aria-describedby="member-list-note">
     <div class="dialog-header">
-      <h2 id="login-history-heading">登入日誌</h2>
+      <h2 id="member-list-heading">註冊成員</h2>
       <button type="button" class="icon-button" aria-label="關閉" autofocus>×</button>
     </div>
-    <p id="login-history-note" class="form-status">啟用前僅能顯示仍保留的登入紀錄。時間依你的裝置時區顯示。</p>
-    <ol class="admin-history-list"></ol>
+    <p id="member-list-note" class="form-status">每位成員一列，IP 與裝置顯示最近一次登入時可取得的紀錄。</p>
+    <div class="member-table-scroll" role="region" aria-label="註冊成員資料表" tabindex="0">
+      <table class="member-table">
+        <thead><tr><th scope="col">帳號</th><th scope="col">登入方式</th><th scope="col">最近登入</th><th scope="col">IP 位址</th><th scope="col">裝置</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
     <p role="status" class="form-status"></p>
-    <button type="button" class="secondary more admin-history-more" hidden>載入更多紀錄</button>
+    <button type="button" class="secondary more admin-history-more" hidden>載入更多成員</button>
   </dialog>
   <div id="toast" class="toast" role="status" hidden></div>
 </body>

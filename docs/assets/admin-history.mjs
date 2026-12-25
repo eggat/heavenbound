@@ -39,20 +39,39 @@ export function mountAdminHistory(board, trigger, canOpen) {
   });
 }
 
-export function mountLoginHistory(board, trigger, canOpen) {
+function deviceName(agent) {
+  if (!agent) return '未知裝置';
+  const system = [
+    [/android/i, 'Android'], [/iphone/i, 'iPhone'], [/ipad|macintosh.*mobile/i, 'iPad'],
+    [/windows/i, 'Windows'], [/macintosh|mac os/i, 'macOS'], [/linux/i, 'Linux']
+  ].find(([pattern]) => pattern.test(agent))?.[1];
+  const browser = [
+    [/edg(?:e|a|ios)?\//i, 'Edge'], [/opr\/|opios\//i, 'Opera'], [/samsungbrowser\//i, 'Samsung Internet'],
+    [/firefox\/|fxios\//i, 'Firefox'], [/chrome\/|crios\//i, 'Chrome'], [/safari\//i, 'Safari']
+  ].find(([pattern]) => pattern.test(agent))?.[1];
+  return [system, browser].filter(Boolean).join(' · ') || '未知裝置';
+}
+
+export function mountMemberList(board, trigger, canOpen) {
   return mountHistory(trigger, canOpen, {
-    dialogId: 'login-history-dialog',
-    subject: '登入日誌',
-    fetchPage: (before, limit) => board.listLoginHistory(before, limit),
+    dialogId: 'member-list-dialog',
+    subject: '註冊成員',
+    listSelector: 'tbody',
+    fetchPage: (before, limit) => board.listMembers(before, limit),
     renderEntry(entry) {
-      const row = document.createElement('li');
-      const time = document.createElement('time');
-      time.dateTime = entry.occurred_at;
-      time.textContent = timeFormat.format(new Date(entry.occurred_at));
-      const detail = document.createElement('p');
-      detail.textContent = accountName(entry.username, entry.provider) + ' 登入網站' +
-        (entry.historical ? ' · 啟用前保留的紀錄' : '');
-      row.append(time, detail);
+      const row = document.createElement('tr');
+      const values = [
+        entry.username || '未提供使用者名稱',
+        adminProviderNames[entry.provider] || adminProviderNames.other,
+        entry.last_login_at ? timeFormat.format(new Date(entry.last_login_at)) : '尚未登入',
+        entry.ip_address || '未知',
+        deviceName(entry.user_agent)
+      ];
+      for (const value of values) {
+        const cell = document.createElement('td');
+        cell.textContent = value;
+        row.append(cell);
+      }
       return row;
     }
   });
@@ -60,7 +79,7 @@ export function mountLoginHistory(board, trigger, canOpen) {
 
 function mountHistory(trigger, canOpen, options) {
   const dialog = document.getElementById(options.dialogId);
-  const list = dialog.querySelector('ol');
+  const list = dialog.querySelector(options.listSelector || 'ol');
   const status = dialog.querySelector('[role="status"]');
   const more = dialog.querySelector('.admin-history-more');
   let before = null;
