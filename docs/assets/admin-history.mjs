@@ -31,7 +31,35 @@ function historyEntry(entry) {
 }
 
 export function mountAdminHistory(board, trigger, canOpen) {
-  const dialog = document.getElementById('admin-history-dialog');
+  return mountHistory(trigger, canOpen, {
+    dialogId: 'admin-history-dialog',
+    subject: '操作紀錄',
+    fetchPage: (before, limit) => board.listAdminHistory(before?.id ?? null, limit),
+    renderEntry: historyEntry
+  });
+}
+
+export function mountLoginHistory(board, trigger, canOpen) {
+  return mountHistory(trigger, canOpen, {
+    dialogId: 'login-history-dialog',
+    subject: '登入日誌',
+    fetchPage: (before, limit) => board.listLoginHistory(before, limit),
+    renderEntry(entry) {
+      const row = document.createElement('li');
+      const time = document.createElement('time');
+      time.dateTime = entry.occurred_at;
+      time.textContent = timeFormat.format(new Date(entry.occurred_at));
+      const detail = document.createElement('p');
+      detail.textContent = accountName(entry.username, entry.provider) + ' 登入網站' +
+        (entry.historical ? ' · 啟用前保留的紀錄' : '');
+      row.append(time, detail);
+      return row;
+    }
+  });
+}
+
+function mountHistory(trigger, canOpen, options) {
+  const dialog = document.getElementById(options.dialogId);
   const list = dialog.querySelector('ol');
   const status = dialog.querySelector('[role="status"]');
   const more = dialog.querySelector('.admin-history-more');
@@ -41,18 +69,18 @@ export function mountAdminHistory(board, trigger, canOpen) {
   async function load() {
     const request = ++revision;
     more.disabled = true;
-    status.textContent = '正在載入操作紀錄…';
+    status.textContent = '正在載入' + options.subject + '…';
     try {
-      const result = await board.listAdminHistory(before, pageSize + 1);
+      const result = await options.fetchPage(before, pageSize + 1);
       if (request !== revision || !dialog.open) return;
       const page = result.slice(0, pageSize);
-      list.append(...page.map(historyEntry));
-      before = page.at(-1)?.id ?? before;
+      list.append(...page.map(options.renderEntry));
+      before = page.at(-1) ?? before;
       more.hidden = result.length <= pageSize;
-      status.textContent = list.childElementCount ? '' : '目前沒有操作紀錄。';
+      status.textContent = list.childElementCount ? '' : '目前沒有' + options.subject + '。';
     } catch {
       if (request !== revision || !dialog.open) return;
-      status.textContent = '無法載入操作紀錄，請重新開啟後再試。';
+      status.textContent = '無法載入' + options.subject + '，請重新開啟後再試。';
     } finally {
       if (request === revision) more.disabled = false;
     }

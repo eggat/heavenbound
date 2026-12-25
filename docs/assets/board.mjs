@@ -79,6 +79,9 @@ export async function connectBoard() {
       grantAdmin: (provider, username) => rpc('ride_grant_admin', { p_provider: provider, p_username: username }),
       listAdmins: () => rpc('ride_admin_roster'),
       listAdminHistory: (before, limit) => rpc('ride_admin_history', { p_before: before, p_limit: limit }),
+      listLoginHistory: (before, limit) => rpc('ride_login_history', {
+        p_before_time: before?.occurred_at ?? null, p_before_id: before?.id ?? null, p_limit: limit
+      }),
       loadMemberView: cached => rpc('ride_admin_view', cached
         ? { p_member_view: true, p_initialize_only: true } : {}),
       saveMemberView: enabled => rpc('ride_admin_view', { p_member_view: enabled }),

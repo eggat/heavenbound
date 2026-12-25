@@ -1,4 +1,4 @@
-import { adminProviderNames, mountAdminHistory } from './admin-history.mjs?v=20261218-1';
+import { adminProviderNames, mountAdminHistory, mountLoginHistory } from './admin-history.mjs?v=20261223-1';
 
 const usernamePattern = /^[a-z0-9_]{4,24}$/;
 const registrationPassword = /^[!-~]{8,72}$/;
@@ -22,6 +22,7 @@ export async function mountAccount(board, onViewChange) {
   const enterMemberView = dialog.querySelector('.account-preview');
   const grant = dialog.querySelector('.account-grant');
   const historyButton = dialog.querySelector('.account-audit');
+  const loginHistoryButton = dialog.querySelector('.account-login-history');
   const roster = dialog.querySelector('.account-roster');
   const rosterList = roster.querySelector('ul');
   const rosterStatus = roster.querySelector('[role="status"]');
@@ -34,6 +35,7 @@ export async function mountAccount(board, onViewChange) {
   let refreshAfterSave = false;
   const isAdminView = () => board.admin && !memberView;
   const historyDialog = mountAdminHistory(board, historyButton, () => isAdminView() && !historyButton.hidden);
+  const loginHistoryDialog = mountLoginHistory(board, loginHistoryButton, () => isAdminView() && !loginHistoryButton.hidden);
 
   function cacheMemberView(enabled) {
     if (!viewKey) return;
@@ -65,6 +67,7 @@ export async function mountAccount(board, onViewChange) {
     }
     const restoreFocus = focusRequested || dialog.open || document.activeElement === exitMemberView;
     if (historyDialog.open) historyDialog.close();
+    if (loginHistoryDialog.open) loginHistoryDialog.close();
     if (dialog.open) dialog.close();
     updateAccountView();
     if (restoreFocus) (enabled ? exitMemberView : trigger).focus();
@@ -141,7 +144,7 @@ export async function mountAccount(board, onViewChange) {
     const adminView = isAdminView();
     dialog.classList.toggle('account-dialog-admin', adminView);
     roster.hidden = enterMemberView.hidden = !adminView;
-    grant.hidden = historyButton.hidden = true;
+    grant.hidden = historyButton.hidden = loginHistoryButton.hidden = true;
     grant.reset();
     rosterList.replaceChildren();
     if (board.account) {
@@ -212,7 +215,7 @@ export async function mountAccount(board, onViewChange) {
     const admins = await board.listAdmins().catch(() => null);
     if (revision !== rosterRevision) return;
     const canManageAdmins = admins?.some(admin => admin.is_self && admin.is_owner) ?? false;
-    grant.hidden = historyButton.hidden = !canManageAdmins;
+    grant.hidden = historyButton.hidden = loginHistoryButton.hidden = !canManageAdmins;
     rosterList.replaceChildren(...(admins || []).map(admin => adminRow(admin, canManageAdmins)));
     rosterStatus.textContent = admins ? '' : '無法載入管理員名單，請確認管理員登入狀態。';
   }

@@ -16,10 +16,11 @@ async function setup(t, legacyAdmin) {
     create schema auth;
     grant usage on schema auth to authenticated;
     create table auth.users (
-      id uuid primary key, email_confirmed_at timestamptz, is_anonymous boolean, banned_until timestamptz, email text
+      id uuid primary key, email_confirmed_at timestamptz, is_anonymous boolean, banned_until timestamptz, email text,
+      last_sign_in_at timestamptz
     );
     create table auth.identities (user_id uuid, provider text, provider_id text, created_at timestamptz, identity_data jsonb);
-    create table auth.sessions (id uuid primary key, user_id uuid, not_after timestamptz);
+    create table auth.sessions (id uuid primary key, user_id uuid, not_after timestamptz, created_at timestamptz default now());
     create function auth.jwt() returns jsonb language sql stable as
       'select coalesce(nullif(current_setting(''request.jwt.claims'', true), '''')::jsonb, ''{}'')';
     create function auth.uid() returns uuid language sql stable as 'select (auth.jwt()->>''sub'')::uuid';
@@ -58,7 +59,7 @@ async function account(database, { admin = false, owner = false, confirmed = tru
   const user = randomUUID();
   const session = randomUUID();
   await database.query(
-    "insert into auth.users values ($1, case when $2 then now() end, false, case when $3 then now()+interval '1 day' end, $4)",
+    "insert into auth.users (id, email_confirmed_at, is_anonymous, banned_until, email) values ($1, case when $2 then now() end, false, case when $3 then now()+interval '1 day' end, $4)",
     [user, confirmed, banned, email]
   );
   await database.query("insert into auth.sessions values ($1, $2, case when $3 then now()-interval '1 hour' end)",
@@ -269,6 +270,70 @@ test('owner-only history records successful administrator actions with durable a
   await database.query("update auth.users set email = 'renamed@accounts.night-ride.invalid' where id = $1", [member.sub]);
   await asRole(database, 'authenticated', owner);
   assert.equal((await history())[0].target_username, 'new_admin');
+  await database.exec('reset role');
+  await database.query('delete from auth.sessions where id = $1', [owner.session_id]);
+  await asRole(database, 'authenticated', owner);
+  await assert.rejects(history(), /Owner permission required/);
+});
+
+test('only a live owner can read durable server-recorded login history with stable pagination', async t => {
+  const database = await setup(t);
+  const owner = await account(database, { owner: true, email: 'owner@accounts.night-ride.invalid' });
+  const moderator = await account(database, { admin: true, email: 'moderator@accounts.night-ride.invalid' });
+  const member = await account(database, { email: 'visitor@accounts.night-ride.invalid' });
+  const history = async (before = null, limit = 26) => (await database.query(
+    'select * from public.ride_login_history($1, $2, $3)',
+    [before?.occurred_at ?? null, before?.id ?? null, limit]
+  )).rows;
+
+  await asRole(database, 'anon');
+  await assert.rejects(history(), /permission denied/);
+  for (const viewer of [member, moderator]) {
+    await asRole(database, 'authenticated', viewer);
+    await assert.rejects(history(), /Owner permission required/);
+    await assert.rejects(database.query('select * from ride_private.login_log'), /permission denied/);
+    await assert.rejects(database.query('delete from ride_private.login_log'), /permission denied/);
+  }
+  await asRole(database, 'authenticated', owner);
+  const first = await history(null, 1);
+  assert.equal(first.length, 1);
+  assert.equal(first[0].username, 'visitor');
+  assert.equal(first[0].provider, 'site');
+  assert.equal(first[0].historical, false);
+  assert.deepEqual(Object.keys(first[0]).sort(), ['historical', 'id', 'occurred_at', 'provider', 'username']);
+  assert.equal((await history(first[0])).length, 2);
+  await assert.rejects(database.query('select public.ride_login_history(now(), null, 26)'), /Both cursor fields/);
+  await assert.rejects(database.query('select * from ride_private.login_log'), /permission denied/);
+
+  await database.exec('reset role');
+  await database.query("update auth.users set email = 'renamed@accounts.night-ride.invalid' where id = $1", [member.sub]);
+  await database.query('delete from auth.sessions where id = $1', [member.session_id]);
+  await database.query('insert into auth.users (id, email, last_sign_in_at) values ($1, $2, $3)',
+    [randomUUID(), 'previous@accounts.night-ride.invalid', '2001-01-01T00:00:00Z']);
+  await database.exec(schema);
+  await database.exec(schema);
+  await asRole(database, 'authenticated', owner);
+  const retained = await history();
+  assert.equal(retained.length, 4);
+  assert.equal(retained[0].username, 'visitor');
+  assert.equal(retained.at(-1).username, 'previous');
+  assert.equal(retained.at(-1).historical, true);
+
+  await database.exec('reset role');
+  await database.query("insert into auth.identities (user_id, provider, provider_id, identity_data) values ($1, 'github', '987', '{\"user_name\":\"github-owner\"}')", [owner.sub]);
+  const githubUser = await account(database);
+  await database.query("insert into auth.identities (user_id, provider, provider_id, identity_data) values ($1, 'github', '654', '{\"user_name\":\"github-user\"}')", [githubUser.sub]);
+  for (let index = 0; index < 2; index++) {
+    await database.query('insert into auth.sessions (id, user_id, created_at) values ($1, $2, $3)',
+      [randomUUID(), githubUser.sub, '2030-01-01T00:00:00Z']);
+  }
+  await asRole(database, 'authenticated', owner);
+  const latest = await history(null, 1);
+  const following = await history(latest[0], 1);
+  assert.equal(latest[0].username, 'github-user');
+  assert.equal(latest[0].provider, 'github');
+  assert.equal(new Date(following[0].occurred_at).getTime(), new Date(latest[0].occurred_at).getTime());
+  assert.notEqual(following[0].id, latest[0].id);
   await database.exec('reset role');
   await database.query('delete from auth.sessions where id = $1', [owner.session_id]);
   await asRole(database, 'authenticated', owner);

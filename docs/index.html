@@ -27,10 +27,10 @@
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" sizes="180x180">
   <link rel="manifest" href="./site.webmanifest">
   <link rel="stylesheet" href="./assets/styles.css?v=20261223-2">
-  <link rel="stylesheet" href="./assets/account.css?v=20261218-7">
+  <link rel="stylesheet" href="./assets/account.css?v=20261223-1">
   <script src="./assets/theme.js?v=20261218-2"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
-  <script type="module" src="./assets/app.mjs?v=20261218-32"></script>
+  <script type="module" src="./assets/app.mjs?v=20261223-1"></script>
 </head>
 <body>
   <header class="site-header" itemprop="isPartOf" itemscope itemtype="https://schema.org/WebSite" itemid="https://eggat.github.io/heavenbound/#website">
@@ -153,6 +153,7 @@
       <section class="account-roster" aria-labelledby="roster-heading" hidden>
         <h3 id="roster-heading" tabindex="-1">管理員名單</h3>
         <button type="button" class="secondary account-audit" hidden>查看操作紀錄</button>
+        <button type="button" class="secondary account-login-history" hidden>查看登入日誌</button>
         <ul></ul>
         <p role="status" class="form-status"></p>
       </section>
@@ -176,6 +177,16 @@
       <h2 id="admin-history-heading">操作紀錄</h2>
       <button type="button" class="icon-button" aria-label="關閉" autofocus>×</button>
     </div>
+    <ol class="admin-history-list"></ol>
+    <p role="status" class="form-status"></p>
+    <button type="button" class="secondary more admin-history-more" hidden>載入更多紀錄</button>
+  </dialog>
+  <dialog id="login-history-dialog" aria-labelledby="login-history-heading" aria-describedby="login-history-note">
+    <div class="dialog-header">
+      <h2 id="login-history-heading">登入日誌</h2>
+      <button type="button" class="icon-button" aria-label="關閉" autofocus>×</button>
+    </div>
+    <p id="login-history-note" class="form-status">啟用前僅能顯示仍保留的登入紀錄。時間依你的裝置時區顯示。</p>
     <ol class="admin-history-list"></ol>
     <p role="status" class="form-status"></p>
     <button type="button" class="secondary more admin-history-more" hidden>載入更多紀錄</button>

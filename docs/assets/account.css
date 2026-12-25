@@ -32,7 +32,7 @@
 .account-register-hint, .account-member p { font-size: .9rem; }
 .account-register-hint { color: var(--muted); }
 .account-dialog .form-status { margin-top: .75rem; }
-#admin-history-dialog { max-block-size: calc(100% - 24px); overflow: auto; }
+#admin-history-dialog, #login-history-dialog { max-block-size: calc(100% - 24px); overflow: auto; }
 .admin-history-list { list-style: none; margin: 0; padding: 0; }
 .admin-history-list li { padding: .65rem 0; overflow-wrap: anywhere; }
 .admin-history-list li + li { border-top: 1px solid var(--edge); }
